@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>以病毒性肝炎为中心的多学科环形关联图（交互版）</title>
+<style>
+  @page { size: 420mm 345mm; margin: 8mm; }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  :root{ --ink:#1f2d3d; --sub:#5b6b7b; --line:#d8e1ea; --bg:#f5f8fb; }
+  html,body{ background:var(--bg); color:var(--ink); overflow-x:hidden;
+    font-family:"Microsoft YaHei","Noto Sans SC","PingFang SC",sans-serif; }
+  .stage-wrap{ width:100%; max-width:1600px; margin:0 auto; position:relative; overflow:hidden; }
+  .stage{ position:relative; width:1600px; height:1240px; margin:0; padding:14px 18px;
+    transform-origin:top left; }
+
+  h1{ text-align:center; font-size:26px; letter-spacing:2px; color:#16324f; }
+  .subtitle{ text-align:center; color:var(--sub); font-size:13px; margin:4px 0 8px; }
+  .hint{ text-align:center; font-size:12px; color:#8a97a5; margin-bottom:6px; }
+  .hint b{ color:#c1272d; }
+
+  /* 顶部纵向疾病链 */
+  .chain{ position:absolute; left:70px; top:92px; width:1460px; display:flex; align-items:center; justify-content:space-between; }
+  .chain .node{ background:#2c7a7b; color:#fff; border-radius:10px; padding:10px 8px; font-size:13px; text-align:center; line-height:1.3; width:210px; box-shadow:0 1px 3px rgba(20,60,80,.18); cursor:pointer; transition:all .25s; }
+  .chain .node:hover{ transform:translateY(-3px); box-shadow:0 5px 12px rgba(20,60,80,.28); }
+  .chain .node.on{ background:#1d5c5d; outline:2px solid #f4b942; }
+  .chain .arrow{ color:#2c7a7b; font-size:18px; }
+
+  svg.lines{ position:absolute; left:0; top:0; z-index:0; }
+  svg.lines line{ transition:opacity .3s, stroke-width .25s; }
+
+  /* 中心圆 */
+  .core{ position:absolute; left:695px; top:490px; width:210px; height:210px; border-radius:50%;
+    background:#c1272d; color:#fff; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    z-index:2; box-shadow:0 4px 14px rgba(193,39,45,.35); cursor:pointer; transition:transform .25s, box-shadow .25s; }
+  .core:hover{ transform:scale(1.05); box-shadow:0 6px 20px rgba(193,39,45,.45); }
+  .core .t{ font-size:23px; font-weight:700; letter-spacing:2px; }
+  .core .e{ font-size:12px; margin-top:6px; opacity:.9; }
+  .core .reset{ font-size:11px; margin-top:8px; opacity:.85; border:1px solid rgba(255,255,255,.6); border-radius:10px; padding:2px 10px; }
+
+  /* 外圈学科卡片 */
+  .card{ position:absolute; width:290px; background:#fff; border:1px solid var(--line); border-radius:12px;
+    overflow:hidden; box-shadow:0 1px 4px rgba(30,60,90,.12); z-index:1; cursor:pointer;
+    transition:transform .25s, box-shadow .25s, opacity .3s, outline-color .25s; outline:2px solid transparent; }
+  .card:hover{ transform:translateY(-4px); box-shadow:0 6px 16px rgba(30,60,90,.18); }
+  .card.active{ outline-color:var(--hc); transform:translateY(-4px); box-shadow:0 8px 20px rgba(30,60,90,.22); }
+  .card header{ color:#fff; padding:7px 12px; font-size:13.5px; font-weight:700; letter-spacing:1px; }
+  .card .body{ padding:8px 12px; font-size:11.5px; line-height:1.45; }
+  .card .body ul{ list-style:none; }
+  .card .body li{ padding:2px 0 2px 13px; position:relative; }
+  .card .body li::before{ content:""; position:absolute; left:2px; top:10px; width:5px; height:5px; border-radius:50%; background:#b9c6d2; }
+  .card .body b{ color:var(--ink); }
+
+  .stage.focus .card:not(.active){ opacity:.22; }
+  .stage.focus svg.lines line:not(.on){ opacity:.15; }
+
+  .c-etiology{ --hc:#2a9d8f; } .c-etiology header{ background:#2a9d8f; }
+  .c-immunity{ --hc:#8e7cc3; } .c-immunity header{ background:#8e7cc3; }
+  .c-pathology{ --hc:#e76f51; } .c-pathology header{ background:#e76f51; }
+  .c-lab{ --hc:#457b9d; } .c-lab header{ background:#457b9d; }
+  .c-clinical{ --hc:#e0a92e; } .c-clinical header{ background:#e0a92e; }
+  .c-image{ --hc:#6a994e; } .c-image header{ background:#6a994e; }
+  .c-prevent{ --hc:#3a86ff; } .c-prevent header{ background:#3a86ff; }
+  .c-sizheng{ --hc:#d62828; } .c-sizheng header{ background:#d62828; }
+
+  /* 详情抽屉 */
+  #panel{ position:fixed; right:24px; top:50%; transform:translate(120%,-50%); width:380px; max-height:70vh; overflow:auto;
+    background:#fff; border:1px solid var(--line); border-radius:14px; box-shadow:0 10px 30px rgba(20,50,80,.25);
+    z-index:20; padding:18px 20px; transition:transform .32s cubic-bezier(.22,.9,.3,1); }
+  #panel.open{ transform:translate(0,-50%); }
+  #panel .ptag{ display:inline-block; color:#fff; border-radius:8px; padding:3px 12px; font-size:13px; font-weight:700; margin-bottom:10px; }
+  #panel .intro{ font-size:12.5px; color:var(--sub); line-height:1.65; margin-bottom:6px; }
+  #panel .g-title{ font-size:13px; font-weight:700; color:var(--hc,#e76f51); margin:11px 0 4px; }
+  #panel .g-title:first-of-type{ margin-top:2px; }
+  #panel ul{ list-style:none; }
+  #panel li{ font-size:13px; line-height:1.6; padding:5px 0 5px 16px; position:relative; }
+  #panel li::before{ content:""; position:absolute; left:2px; top:13px; width:6px; height:6px; border-radius:50%; background:var(--hc,#e76f51); }
+  #panel .close{ position:absolute; right:14px; top:12px; border:none; background:#eef2f6; border-radius:8px; width:26px; height:26px; cursor:pointer; font-size:14px; color:#5b6b7b; }
+  #panel .close:hover{ background:#e2e9f0; }
+
+  /* 移动端：抽屉改为底部弹出面板，避免右侧固定定位溢出 */
+  @media (max-width:768px){
+    #panel{ left:12px; right:12px; top:auto; bottom:12px; width:auto; max-height:62vh;
+      transform:translateY(120%); border-radius:14px; }
+    #panel.open{ transform:translateY(0); }
+    #panel li{ font-size:12.5px; }
+  }
+
+  /* 底部说明 */
+  .footer{ position:absolute; left:18px; right:18px; bottom:14px; background:#fff; border:1px solid var(--line); border-radius:12px; padding:10px 14px; font-size:12.5px; line-height:1.6; }
+  .legend{ display:flex; gap:18px; flex-wrap:wrap; margin-bottom:6px; }
+  .legend .item{ display:flex; align-items:center; gap:6px; color:var(--sub); }
+  .swatch{ width:12px; height:12px; border-radius:3px; display:inline-block; }
+  .kw{ color:var(--ink); } .kw b{ color:#16324f; }
+
+  /* 入场动画（基底保持可见，动画失效或打印时内容不丢失） */
+  @keyframes fadeUp{ from{ opacity:0; transform:translateY(18px);} to{ opacity:1; transform:translateY(0);} }
+  @keyframes popIn{ from{ opacity:0; transform:scale(.6);} to{ opacity:1; transform:scale(1);} }
+  .core{ animation:popIn .5s .1s backwards; }
+  .card{ animation:fadeUp .5s backwards; }
+  svg.lines line{ animation:fadeUp .4s backwards; }
+</style>
+</head>
+<body>
+<div class="stage-wrap" id="stageWrap">
+<div class="stage" id="stage">
+  <h1>以病毒性肝炎为中心的多学科环形关联图</h1>
+  <div class="subtitle">中心放射：八个学科分支环绕主题　｜　顶部：疾病发生发展与转归谱系（纵向关联）</div>
+  <div class="hint">操作提示：<b>点击外圈分支卡片</b>查看该方向详解；<b>点击顶部疾病阶段</b>查看进展特点；<b>点击中心红圆</b>返回全览。</div>
+
+  <!-- 顶部纵向疾病链 -->
+  <div class="chain" id="chain">
+    <div class="node" data-stage="carrier">病毒携带状态<br>（HBsAg 携带者 / 慢性 HCV）</div>
+    <div class="arrow">▶</div>
+    <div class="node" data-stage="acute">急性普通型肝炎</div>
+    <div class="arrow">▶</div>
+    <div class="node" data-stage="chronic">慢性普通型肝炎<br>（轻 / 中 / 重度）</div>
+    <div class="arrow">▶</div>
+    <div class="node" data-stage="severe">重型肝炎<br>（急性 / 亚急性 / 慢性）</div>
+    <div class="arrow">▶</div>
+    <div class="node" data-stage="cirrhosis">肝硬化<br>（假小叶形成）</div>
+    <div class="arrow">▶</div>
+    <div class="node" data-stage="hcc">肝细胞癌<br>（HCC）</div>
+  </div>
+
+  <!-- 环形连线 -->
+  <svg class="lines" width="1600" height="1240">
+    <line id="line-chain" x1="800" y1="600" x2="800" y2="134" stroke="#2c7a7b" stroke-width="2.5" stroke-dasharray="7,6"/>
+    <line id="line-etiology" x1="800" y1="600" x2="800" y2="240" stroke="#2a9d8f" stroke-width="3"/>
+    <line id="line-immunity" x1="800" y1="600" x2="1105" y2="340" stroke="#8e7cc3" stroke-width="3"/>
+    <line id="line-pathology" x1="800" y1="600" x2="1160" y2="600" stroke="#e76f51" stroke-width="3"/>
+    <line id="line-lab" x1="800" y1="600" x2="1105" y2="840" stroke="#457b9d" stroke-width="3"/>
+    <line id="line-clinical" x1="800" y1="600" x2="800" y2="835" stroke="#e0a92e" stroke-width="3"/>
+    <line id="line-image" x1="800" y1="600" x2="495" y2="840" stroke="#6a994e" stroke-width="3"/>
+    <line id="line-prevent" x1="800" y1="600" x2="445" y2="600" stroke="#3a86ff" stroke-width="3"/>
+    <line id="line-sizheng" x1="800" y1="600" x2="495" y2="340" stroke="#d62828" stroke-width="3"/>
+    <circle cx="800" cy="600" r="180" fill="none" stroke="#e2e9f0" stroke-width="1.5"/>
+  </svg>
+
+  <!-- 中心主题 -->
+  <div class="core" id="core">
+    <div class="t">病毒性肝炎</div>
+    <div class="e">Viral Hepatitis</div>
+    <div class="reset">点击复位</div>
+  </div>
+
+  <!-- 外圈卡片 -->
+  <div class="card c-etiology" data-key="etiology" style="left:655px; top:170px; --d:.15s;">
+    <header>病原学（微生物学）</header>
+    <div class="body"><ul>
+      <li><b>HAV / HEV</b>：RNA，粪口传播，多为急性、预后较好</li>
+      <li><b>HBV</b>：DNA，血液 / 母婴 / 性传播，易慢性化</li>
+      <li><b>HCV</b>：RNA，血液 / 性 / 母婴，慢性化率高</li>
+      <li><b>HDV</b>：RNA 缺陷病毒，依赖 HBV 感染</li>
+    </ul></div>
+  </div>
+
+  <div class="card c-immunity" data-key="immunity" style="left:960px; top:270px; --d:.22s;">
+    <header>免疫学</header>
+    <div class="body"><ul>
+      <li><b>损伤机制</b>：CD8⁺ T 细胞介导肝细胞免疫损伤</li>
+      <li><b>HBsAg</b>：现症感染；<b>抗-HBs</b>：保护性抗体</li>
+      <li><b>HBeAg</b>：复制活跃、传染性强；<b>抗-HBe</b>：复制受抑</li>
+      <li><b>抗-HBc</b>：既往感染；区分大三阳 / 小三阳</li>
+    </ul></div>
+  </div>
+
+  <div class="card c-pathology" data-key="pathology" style="left:1010px; top:530px; --d:.29s;">
+    <header>病理学（核心）</header>
+    <div class="body"><ul>
+      <li><b>变性</b>：气球样变、嗜酸性变、脂肪变性</li>
+      <li><b>坏死</b>：点状 → 碎片状 → 桥接 → 亚大块 / 大片坏死</li>
+      <li><b>凋亡</b>：嗜酸性小体（凋亡小体）</li>
+      <li><b>浸润与增生</b>：淋巴、单核细胞浸润；肝细胞再生与纤维化</li>
+    </ul></div>
+  </div>
+
+  <div class="card c-lab" data-key="lab" style="left:960px; top:770px; --d:.36s;">
+    <header>病理生理与实验检验（医检方向）</header>
+    <div class="body"><ul>
+      <li><b>肝功能</b>：ALT / AST、胆红素、白蛋白 / 球蛋白、PT</li>
+      <li><b>病原检测</b>：HBV-DNA、HCV-RNA、乙肝五项</li>
+      <li><b>重型提示</b>：出血倾向、肝性脑病、肝肾综合征、DIC</li>
+    </ul></div>
+  </div>
+
+  <div class="card c-clinical" data-key="clinical" style="left:655px; top:890px; --d:.43s;">
+    <header>临床表现</header>
+    <div class="body"><ul>
+      <li><b>急性期</b>：乏力、食欲减退、恶心厌油、肝区隐痛、肝大</li>
+      <li><b>黄疸</b>：皮肤巩膜黄染、尿色加深、粪色变浅</li>
+      <li><b>慢性期</b>：症状隐匿，可无明显自觉表现</li>
+    </ul></div>
+  </div>
+
+  <div class="card c-image" data-key="image" style="left:350px; top:770px; --d:.50s;">
+    <header>影像与诊断</header>
+    <div class="body"><ul>
+      <li>腹部 B 超、CT 评估肝脏形态与纤维化程度</li>
+      <li>必要时肝穿刺活检，明确病理类型</li>
+      <li>结合肝功能与血清学标志物综合判断</li>
+    </ul></div>
+  </div>
+
+  <div class="card c-prevent" data-key="prevent" style="left:300px; top:530px; --d:.57s;">
+    <header>防治原则</header>
+    <div class="body"><ul>
+      <li><b>抗病毒</b>：HBV 用干扰素 / 核苷（酸）类似物；HCV 用 DAA</li>
+      <li><b>预防</b>：乙肝疫苗（0-1-6 程序）、甲肝 / 戊肝疫苗、母婴阻断</li>
+      <li><b>管理</b>：饮食饮水卫生、规范采血与器械消毒</li>
+    </ul></div>
+  </div>
+
+  <div class="card c-sizheng" data-key="sizheng" style="left:350px; top:270px; --d:.64s;">
+    <header>课程思政</header>
+    <div class="body"><ul>
+      <li>乙肝疫苗纳入国家免疫规划，母婴阻断成效显著</li>
+      <li>科学认识传播途径，消除对乙肝人群的歧视</li>
+      <li>规范输血与器械消毒，体现公共卫生与职业责任</li>
+    </ul></div>
+  </div>
+
+  <!-- 底部说明 -->
+  <div class="footer">
+    <div class="legend">
+      <div class="item"><span class="swatch" style="background:#c1272d;"></span>中心主题</div>
+      <div class="item"><span class="swatch" style="background:#2c7a7b;"></span>纵向：疾病因果与进展关联（顶部链条）</div>
+      <div class="item"><span class="swatch" style="background:#e76f51;"></span>环形放射：学科知识与诊断推理关联</div>
+    </div>
+    <div class="kw"><b>关键词：</b>病毒性肝炎、HAV / HBV / HCV / HDV / HEV、气球样变、点状坏死、碎片状坏死、桥接坏死、大片坏死、嗜酸性小体、转氨酶、乙肝五项、肝硬化、肝细胞癌。</div>
+    <div class="kw" style="margin-top:4px;"><b>核心知识点：</b>各型病毒性肝炎以肝细胞变性、坏死为核心，伴不同程度炎细胞浸润、肝细胞再生与间质纤维组织增生；坏死程度随急性 → 慢性 → 重型逐渐加重；部分病例经慢性化、纤维化进展为肝硬化乃至肝细胞癌；实验室血清学与肝功能指标用于诊断、分型与病情判断。</div>
+  </div>
+</div>
+</div>
+
+<!-- 详情抽屉（置于画布外，保证 fixed 相对视口定位） -->
+<div id="panel">
+  <button class="close" id="panelClose">×</button>
+  <span class="ptag" id="panelTag"></span>
+  <ul id="panelBody"></ul>
+</div>
+
+<script>
+const BRANCH = {
+  etiology: { tag:"病原学（微生物学）", color:"#2a9d8f",
+    intro:"病毒性肝炎由不同型别的肝炎病毒引起，各型在病毒类别、传播途径与疾病转归上存在明显差异。",
+    groups:[
+      { title:"HAV / HEV（消化道传播）", items:[
+        "均为 RNA 病毒，经粪口途径（污染食物、水源）传播。",
+        "多为急性感染，一般不慢性化，预后较好；可经污染食物或水源引起暴发流行。",
+        "HEV 在孕妇等人群中重症风险相对较高。" ]},
+      { title:"HBV（血液传播）", items:[
+        "属环状 DNA 病毒，经血液、母婴、性接触传播。",
+        "感染年龄越小，慢性化风险越高。",
+        "是我国慢性肝炎、肝硬化及肝细胞癌的主要病因。" ]},
+      { title:"HCV（血液传播）", items:[
+        "RNA 病毒，主要经血液、性接触及母婴传播。",
+        "起病隐匿、慢性化率高，易迁延为慢性肝炎并进展至肝硬化。" ]},
+      { title:"HDV（缺陷病毒）", items:[
+        "RNA 缺陷病毒，必须在 HBV 感染基础上才能复制。",
+        "可与 HBV 重叠感染，加重原有病情；传播途径与 HBV 相似。" ]},
+      { title:"关联要点", items:[
+        "明确病毒分型与传播途径，是切断传播途径、选择疫苗与抗病毒方案的前提。" ]}
+    ]},
+  immunity: { tag:"免疫学", color:"#8e7cc3",
+    intro:"肝细胞损伤主要由机体免疫应答介导；血清标志物可反映感染状态、病毒复制水平与免疫保护情况。",
+    groups:[
+      { title:"损伤机制", items:[
+        "病毒本身对肝细胞无明显直接致细胞病变作用。",
+        "肝细胞损伤主要由 CD8⁺ 细胞毒性 T 细胞介导的免疫应答引起。",
+        "免疫反应强弱在一定程度上影响病情轻重。" ]},
+      { title:"HBV 血清标志物", items:[
+        "HBsAg 阳性提示现症感染；抗-HBs 为保护性抗体，阳性表示已有免疫力（疫苗接种或康复后）。",
+        "HBeAg 阳性提示病毒复制活跃、传染性强；抗-HBe 阳性提示复制受抑、传染性降低。",
+        "抗-HBc 阳性提示既往或现症感染；高滴度抗-HBc IgM 多提示近期感染。" ]},
+      { title:"临床判读", items:[
+        "HBsAg、HBeAg、抗-HBc 阳性为“大三阳”，病毒复制活跃、传染性较强。",
+        "HBsAg、抗-HBe、抗-HBc 阳性为“小三阳”，复制相对受抑。" ]}
+    ]},
+  pathology: { tag:"病理学（核心）", color:"#e76f51",
+    intro:"各型病毒性肝炎的基本病变以肝细胞变性、坏死为核心，伴炎细胞浸润、肝细胞再生及间质反应，坏死范围随病情加重而扩大。",
+    groups:[
+      { title:"肝细胞变性", items:[
+        "细胞水肿：胞质疏松化，进一步发展为气球样变。",
+        "嗜酸性变：胞质浓缩、嗜酸性增强。",
+        "脂肪变性：见于部分类型肝炎。" ]},
+      { title:"肝细胞坏死与凋亡", items:[
+        "坏死程度随病情加重：点状坏死 → 碎片状（界面性）坏死 → 桥接坏死 → 亚大块 / 大片坏死。",
+        "嗜酸性变进一步发展形成嗜酸性小体，即凋亡小体。" ]},
+      { title:"浸润与增生", items:[
+        "淋巴细胞、单核细胞在汇管区及坏死灶周围浸润。",
+        "肝细胞再生；Kupffer 细胞增生，纤维组织随之增生。" ]},
+      { title:"结局与进展", items:[
+        "反复坏死—再生与纤维化相互交织，坏死后易形成再生结节。",
+        "长期反复进展可发展为肝硬化，少数病例恶变为肝细胞癌。" ]}
+    ]},
+  lab: { tag:"病理生理与实验检验（医检方向）", color:"#457b9d",
+    intro:"实验室指标用于判断肝细胞损伤程度、病毒复制水平及病情轻重，并指导治疗选择与疗效监测。",
+    groups:[
+      { title:"肝功能指标", items:[
+        "ALT、AST 升高，其中 ALT 对肝细胞损伤相对更特异。",
+        "胆红素升高；白蛋白降低、球蛋白升高、白/球比下降。",
+        "PT（凝血酶原时间）延长提示肝脏合成功能受损。" ]},
+      { title:"病原与血清学检测", items:[
+        "HBV-DNA、HCV-RNA 定量反映病毒复制水平。",
+        "乙肝五项（两对半）用于判断感染状态与传染性。" ]},
+      { title:"重型肝炎提示", items:[
+        "出血倾向（凝血障碍）、肝性脑病、肝肾综合征、DIC。",
+        "胆酶分离、PT 显著延长常提示预后不良。" ]},
+      { title:"检验价值", items:[
+        "用于诊断、分型、评估病情轻重、判断抗病毒疗效及长期随访监测。" ]}
+    ]},
+  clinical: { tag:"临床表现", color:"#e0a92e",
+    intro:"临床表现因病毒类型、急性或慢性以及病情轻重而不同，可从无症状携带到急性黄疸、慢性迁延乃至肝衰竭。",
+    groups:[
+      { title:"急性期", items:[
+        "乏力、食欲减退、恶心厌油、腹胀、肝区隐痛、肝大及压痛。",
+        "部分病例为无黄疸型，症状较轻。" ]},
+      { title:"黄疸表现", items:[
+        "皮肤巩膜黄染、尿色加深、粪色变浅，属肝细胞性黄疸。" ]},
+      { title:"慢性期", items:[
+        "症状隐匿，可无明显自觉表现，常在体检或复查时发现。",
+        "可有乏力、肝区不适等非特异性表现。" ]},
+      { title:"重型表现", items:[
+        "黄疸迅速加深、明显出血倾向、意识障碍等肝衰竭表现，需紧急处理。" ]}
+    ]},
+  image: { tag:"影像与诊断", color:"#6a994e",
+    intro:"影像学与病理活检用于评估肝脏形态、纤维化及占位情况，需与临床表现和实验室结果相互印证。",
+    groups:[
+      { title:"影像学检查", items:[
+        "腹部 B 超为常用筛查手段，观察肝脏形态、回声及脾脏、门脉情况。",
+        "CT / MRI 用于评估纤维化、肝硬化及占位性病变。" ]},
+      { title:"病理活检", items:[
+        "诊断困难、需明确炎症与纤维化分级分期时，可行肝穿刺活检。" ]},
+      { title:"综合诊断", items:[
+        "结合流行病学史、临床表现、肝功能、血清学标志物与影像 / 病理结果综合判断。" ]}
+    ]},
+  prevent: { tag:"防治原则", color:"#3a86ff",
+    intro:"防治包括抗病毒病因治疗、对症支持、预防接种与传播途径管理四个方面。",
+    groups:[
+      { title:"抗病毒治疗", items:[
+        "HBV：干扰素或核苷（酸）类似物，长期抑制病毒复制。",
+        "HCV：直接抗病毒药（DAA），可获得较高治愈率。" ]},
+      { title:"预防接种", items:[
+        "乙肝疫苗按 0-1-6 月程序接种；甲肝 / 戊肝疫苗用于易感人群。",
+        "HBV 母婴阻断：新生儿接种乙肝疫苗并注射乙肝免疫球蛋白。" ]},
+      { title:"途径管理", items:[
+        "注意饮食饮水卫生，预防粪口传播。",
+        "规范采血、输血与医疗器械消毒，避免不洁注射与高危性行为。" ]}
+    ]},
+  sizheng: { tag:"课程思政", color:"#d62828",
+    intro:"本主题兼具公共卫生价值与职业伦理意义，可结合我国防控成效与检验岗位责任理解。",
+    groups:[
+      { title:"公共卫生", items:[
+        "乙肝疫苗纳入国家免疫规划、母婴阻断成效显著，体现我国公共卫生体系建设成效。" ]},
+      { title:"消除歧视", items:[
+        "科学认识传播途径，日常学习、工作、共同就餐一般不传播，应消除对乙肝人群的偏见与歧视。" ]},
+      { title:"职业责任", items:[
+        "规范输血、器械消毒与生物安全防护，是检验及医务工作者应尽的职业责任。" ]}
+    ]}
+};
+
+const STAGE = {
+  carrier: { tag:"疾病进展 · 病毒携带状态", color:"#2c7a7b",
+    intro:"病毒持续存在但肝脏炎症活动轻微，是疾病链条的起点。",
+    groups:[
+      { title:"要点", items:[
+        "肝功能可长期正常，但病毒持续存在、具有传染性。",
+        "需定期复查肝功能、病毒载量与肝脏影像。",
+        "部分携带者可进展为慢性肝炎。" ]}
+    ]},
+  acute: { tag:"疾病进展 · 急性普通型肝炎", color:"#2c7a7b",
+    intro:"起病较急，肝脏病变以变性和点状坏死为主，多数可恢复。",
+    groups:[
+      { title:"要点", items:[
+        "可有乏力、消化道症状及黄疸表现。",
+        "病理以点状坏死为主，肝细胞变性明显。",
+        "多数经休息与治疗可完全恢复，少数转为慢性或重型。" ]}
+    ]},
+  chronic: { tag:"疾病进展 · 慢性普通型肝炎", color:"#2c7a7b",
+    intro:"病程迁延，病变反复活动，可按轻、中、重度分级。",
+    groups:[
+      { title:"要点", items:[
+        "病程迁延超过半年，分轻、中、重度。",
+        "可见碎片状、桥接坏死及不同程度纤维化。",
+        "需规范随访与抗病毒治疗，防止继续进展。" ]}
+    ]},
+  severe: { tag:"疾病进展 · 重型肝炎", color:"#2c7a7b",
+    intro:"肝细胞大块坏死，病情危重，可发展为肝衰竭。",
+    groups:[
+      { title:"要点", items:[
+        "出现亚大块 / 大片坏死，肝组织迅速萎缩。",
+        "可发生肝衰竭、出血倾向、肝性脑病、肝肾综合征、DIC。",
+        "需积极救治，改善预后。" ]}
+    ]},
+  cirrhosis: { tag:"疾病进展 · 肝硬化", color:"#2c7a7b",
+    intro:"长期纤维化的终末阶段，肝脏结构被广泛改建。",
+    groups:[
+      { title:"要点", items:[
+        "广泛纤维化并形成假小叶。",
+        "出现肝功能减退与门脉高压：脾大、腹水、侧支循环开放。",
+        "是肝细胞癌发生的重要背景。" ]}
+    ]},
+  hcc: { tag:"疾病进展 · 肝细胞癌（HCC）", color:"#2c7a7b",
+    intro:"在长期慢性炎症—纤维化—肝硬化基础上发生的恶变。",
+    groups:[
+      { title:"要点", items:[
+        "部分肝细胞在反复损伤与再生过程中发生恶变。",
+        "高危人群需定期筛查（肝脏影像 + AFP），以早期发现。" ]}
+    ]}
+};
+
+const stage = document.getElementById("stage");
+const panel = document.getElementById("panel");
+const panelTag = document.getElementById("panelTag");
+const panelBody = document.getElementById("panelBody");
+const cards = document.querySelectorAll(".card");
+const chainNodes = document.querySelectorAll(".chain .node");
+const lines = document.querySelectorAll("svg.lines line");
+const stageWrap = document.getElementById("stageWrap");
+
+// 固定 1600×1240 画布按视口宽度等比缩放，手机端不出现横向溢出
+function fitStage(){
+  const avail = stageWrap.clientWidth || window.innerWidth;
+  const scale = Math.min(1, avail / 1600);
+  stage.style.transform = `scale(${scale})`;
+  stageWrap.style.height = (1240 * scale) + "px";
+}
+window.addEventListener("resize", fitStage);
+window.addEventListener("orientationchange", fitStage);
+fitStage();
+
+function resetFocus(){
+  stage.classList.remove("focus");
+  cards.forEach(c=>c.classList.remove("active"));
+  chainNodes.forEach(n=>n.classList.remove("on"));
+  lines.forEach(l=>l.classList.remove("on"));
+  panel.classList.remove("open");
+}
+
+function openPanel(data, key){
+  panelTag.textContent = data.tag;
+  panelTag.style.background = data.color;
+  panel.style.setProperty("--hc", data.color);
+  panelBody.innerHTML = "";
+  if(data.intro){
+    const p = document.createElement("p");
+    p.className = "intro";
+    p.textContent = data.intro;
+    panelBody.appendChild(p);
+  }
+  data.groups.forEach(g=>{
+    const h = document.createElement("div");
+    h.className = "g-title";
+    h.textContent = g.title;
+    const ul = document.createElement("ul");
+    g.items.forEach(it=>{
+      const li = document.createElement("li");
+      li.textContent = it;
+      ul.appendChild(li);
+    });
+    panelBody.appendChild(h);
+    panelBody.appendChild(ul);
+  });
+  panel.classList.add("open");
+}
+
+cards.forEach(card=>{
+  card.addEventListener("click", ()=>{
+    const key = card.dataset.key;
+    const isActive = card.classList.contains("active");
+    resetFocus();
+    if(!isActive){
+      card.classList.add("active");
+      stage.classList.add("focus");
+      document.getElementById("line-"+key).classList.add("on");
+      openPanel(BRANCH[key], key);
+    }
+  });
+});
+
+chainNodes.forEach(node=>{
+  node.addEventListener("click", ()=>{
+    const key = node.dataset.stage;
+    const isOn = node.classList.contains("on");
+    resetFocus();
+    if(!isOn){
+      node.classList.add("on");
+      stage.classList.add("focus");
+      document.getElementById("line-chain").classList.add("on");
+      openPanel(STAGE[key], key);
+    }
+  });
+});
+
+document.getElementById("core").addEventListener("click", resetFocus);
+document.getElementById("panelClose").addEventListener("click", resetFocus);
+
+// 卡片依次入场延迟
+cards.forEach(c=>{ c.style.animationDelay = c.style.getPropertyValue("--d"); });
+
+// 入场动画结束后清除动画填充，保证后续聚焦变淡生效
+setTimeout(()=>{
+  cards.forEach(c=>{ c.style.animation="none"; });
+  lines.forEach(l=>{ l.style.animation="none"; });
+}, 1000);
+</script>
+</body>
+</html>
